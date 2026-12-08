@@ -198,14 +198,7 @@ metadataset. It is deprecated:
 - Senders SHOULD NOT include it.
 - If it is present, receivers MUST ignore it.
 - To add, replace or delete metadatasets, use the appropriate HTTP method when
-  submitting the message to an SDMX REST API, as documented in
-  [Maintaining reference metadata](https://github.com/sdmx-twg/sdmx-rest/blob/master/doc/maintenance.md).
-
-!!! warning "Open point"
-MN
-    The link above points to a working branch of `sdmx-rest`
-    (`complement-maintenance-doc`). It should be updated to the released
-    documentation.
+  submitting the message to an SDMX REST API.
 
 ### `IS_PARTIAL_LANGUAGE`
 
