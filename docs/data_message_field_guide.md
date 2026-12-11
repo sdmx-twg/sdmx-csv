@@ -32,6 +32,18 @@ This guide distinguishes two roles:
 - **Receiver**: a system that reads an SDMX-CSV message, e.g. a client tool
   consuming a response, or an SDMX storage system processing an upload.
 
+### Examples in this guide
+
+Examples are placed in the section they illustrate. Each one is shown as a
+table, one column per field, with the exact message available underneath as
+CSV. The table shows the content of each field after CSV quoting has been
+removed, so quotes that only exist to protect a field are visible in the CSV
+form but not in the table. An empty table cell is an empty field.
+
+Unless stated otherwise, examples assume the minimal HTTP `Accept` header
+`application/vnd.sdmx.data+csv; version=2.1.0`, i.e. the default options (see
+[SDMX REST API and representation options](#sdmx-rest-api-and-representation-options)).
+
 ### RFC 4180
 
 SDMX-CSV follows the rules of [RFC 4180](https://tools.ietf.org/html/rfc4180),
@@ -48,6 +60,52 @@ SDMX-CSV extends RFC 4180 in one respect: although "CSV" stands for
 SDMX-CSV adopts the wider interpretation "character-separated values". See
 [Separators](#separators).
 
+## SDMX REST API and representation options
+
+An SDMX-CSV data message is most commonly obtained from an SDMX web service
+through an
+[SDMX REST API data query](https://docs.sdmx.org/latest/rest_api/data/). The
+client asks for the SDMX-CSV format
+in the HTTP `Accept` header of its request, and can add optional parameters
+to that header which change how the returned message is laid out:
+
+```http
+GET /data/dataflow/ESTAT/NA_MAIN/1.6.0 HTTP/1.1
+Accept: application/vnd.sdmx.data+csv; version=2.1.0; labels=name; keys=series
+Accept-Language: en
+```
+
+The same data can therefore be returned with different columns and different
+field contents, depending on what the client requested. Throughout this guide,
+a statement such as "only with `labels=name`" means "only when the client
+requested this option".
+
+| Parameter | Values | Effect on the message |
+| --- | --- | --- |
+| `labels` | `id` (default), `name`, `both` | Whether labels are shown in addition to IDs. A **label** is the localised, human-readable name of an SDMX artefact (the structure, a component or a code), as opposed to its ID. `id`: IDs only. `name`: labels in additional columns ([`STRUCTURE_NAME`](#structure_name) and one extra column per [component column](#component-columns)). `both`: ID and label concatenated in the same field, with no additional columns. |
+| `keys` | `none` (default), `obs`, `series`, `both` | Whether the [`SERIES_KEY` and/or `OBS_KEY`](#series_key-and-obs_key) columns are added. |
+| `timeFormat` | `original` (default), `normalized` | How `TIME_PERIOD` values are written. |
+
+When no parameter is given, the defaults apply: IDs only, no key columns and
+time periods as originally recorded.
+
+The language of the labels is chosen through the HTTP `Accept-Language`
+header (see [Localisation](#localisation)). The full definition of the media
+type and of each parameter is given in [HTTP integration](#http-integration).
+
+### Messages supplied for processing
+
+An SDMX-CSV data message can also be written by a client and supplied to an
+SDMX system for processing, e.g. a data provider uploading a file. No request
+parameters are involved in this case.
+
+Only the columns that carry identifiers are required for processing:
+`STRUCTURE`, `STRUCTURE_ID`, and the component columns containing IDs and
+values (together with `ACTION` where an action other than Merge is intended).
+Label columns, i.e. `STRUCTURE_NAME` and the additional name columns that
+accompany component columns, are not needed. If a supplied file contains
+them, receivers MUST ignore them.
+
 ## Message overview
 
 An SDMX-CSV data message consists of one mandatory header row followed by any
@@ -59,12 +117,32 @@ number of data rows. Each data row contains either:
 - for _Delete_ actions only, information concerning **several observations**
   when dimensions are wildcarded.
 
-```csv
-STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,N
-```
+!!! example "Ordinary case"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_2 | ATTR_3 | ATTR_1 | UPDATED |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | Y | Normal, special and other values | N | 2021-01-22T13:15:41Z |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 | Y | Normal, special and other values | Y | 2021-01-22T13:15:41Z |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1,UPDATED
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,Y,"Normal, special and other values",N,2021-01-22T13:15:41Z
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,Y,"Normal, special and other values",Y,2021-01-22T13:15:41Z
+        ```
+
+    !!! note
+
+        - The default parameter settings `labels=id` and
+          `timeFormat=original` apply.
+        - `UPDATED` is a custom column.
 
 ### Column overview
+
+Columns described as present "only with" a `labels` or `keys` value depend on
+the options requested by the client (see
+[SDMX REST API and representation options](#sdmx-rest-api-and-representation-options)).
 
 | Column name | Description | Position |
 | --- | --- | --- |
@@ -117,12 +195,13 @@ the data structure definition (see [Component values](#component-values)).
 
 1. `STRUCTURE`
 2. `STRUCTURE_ID`
-3. `STRUCTURE_NAME` (only with `labels=name`)
+3. `STRUCTURE_NAME` (only with
+   [`labels=name`](#sdmx-rest-api-and-representation-options))
 4. `ACTION` (optional)
 5. `VALID_FROM` and `VALID_TO`, in this order (optional, see
    [`VALID_FROM` and `VALID_TO`](#valid_from-and-valid_to))
-6. `SERIES_KEY` and/or `OBS_KEY`, in this order (only with the `keys`
-   parameter)
+6. `SERIES_KEY` and/or `OBS_KEY`, in this order (only with the
+   [`keys`](#sdmx-rest-api-and-representation-options) parameter)
 7. Component columns
 8. Custom columns (any position)
 
@@ -138,6 +217,21 @@ Component columns:
   dimensions of the second data structure and so forth; then the measures in
   the same way; then the attributes in the same way.
 - Receivers processing uploads MUST accept component columns in any order.
+
+!!! example "Components in any order, missing component(s), component with multiple values"
+
+    | STRUCTURE[;] | STRUCTURE_ID | ACTION | OBS_VALUE1 | OBS_VALUE2 | ATTR_3 | ATTR_1 | DIM_2 | DIM_1 | DIM_3 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | 12.4 | 12.5 | Normal, special and other values | X;Y | B | A | 2014-01 |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | 10.8 | 10.9 | Normal, special and other values | X;Z | B | A | 2014-02 |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE[;],STRUCTURE_ID,ACTION,OBS_VALUE1,OBS_VALUE2,ATTR_3,ATTR_1,DIM_2,DIM_1,DIM_3
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,12.4,12.5,"Normal, special and other values",X;Y,B,A,2014-01
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,10.8,10.9,"Normal, special and other values",X;Z,B,A,2014-02
+        ```
 
 ### `STRUCTURE`
 
@@ -155,6 +249,23 @@ Component columns:
 A message MAY contain rows for different artefacts, including artefacts based
 on different data structures (see [Rows](#rows)).
 
+!!! example "Varying structural artefacts based on the same underlying data structure"
+
+    | STRUCTURE[;] | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:DF_NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | en:Any Value;fr:N'importe quelle Valeur |
+    | datastructure | ESTAT:DSD_NA_MAIN(1.7.0) | M | A | B | 2014-02 | 10.8 | en:Value "X";fr:Valeur "X" |
+    | dataprovision | ESTAT:DPA_NA_MAIN(1.8.0) | M | A | B | 2014-03 | 11.2 | en:Value "Y";fr:Valeur "Y" |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:DF_NA_MAIN(1.6.0),M,A,B,2014-01,12.4,en:Any Value;fr:N'importe quelle Valeur
+        datastructure,ESTAT:DSD_NA_MAIN(1.7.0),M,A,B,2014-02,10.8,"en:Value ""X"";fr:Valeur ""X"""
+        dataprovision,ESTAT:DPA_NA_MAIN(1.8.0),M,A,B,2014-03,11.2,"en:Value ""Y"";fr:Valeur ""Y"""
+        ```
+
 ### `STRUCTURE_ID`
 
 **Header:** `STRUCTURE_ID`.
@@ -164,15 +275,33 @@ on different data structures (see [Rows](#rows)).
 - Default: the artefact identification in the form
   _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `ESTAT:NA_MAIN(1.6.0)`. For
   non-versioned artefacts the version is omitted, e.g. `AGENCY:DF_ID`[^nv].
-- With `labels=both`: the artefact identification and its localised name
-  separated by `": "`, e.g.
-  `ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates`.
+- With [`labels=both`](#sdmx-rest-api-and-representation-options): the
+  artefact identification and its localised name separated by `": "`, e.g.
+  `ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates`. The name is
+  carried in this field because the separate `STRUCTURE_NAME` column exists
+  only with `labels=name`.
+
+!!! example "Data for a non-versioned data structure definition"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | datastructure | AGENCY:DSD_ID | M | A | B | 2014-01 | 12.4 | N |
+    | datastructure | AGENCY:DSD_ID | M | A | B | 2014-02 | 10.8 | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        datastructure,AGENCY:DSD_ID,M,A,B,2014-01,12.4,N
+        datastructure,AGENCY:DSD_ID,M,A,B,2014-02,10.8,Y
+        ```
 
 ### `STRUCTURE_NAME`
 
 **Header:** `STRUCTURE_NAME`.
 
-Present only with `labels=name`, directly after `STRUCTURE_ID`.
+Present only with [`labels=name`](#sdmx-rest-api-and-representation-options),
+directly after `STRUCTURE_ID`.
 
 **Content:** the artefact's localised name, e.g.
 `National Accounts Main Aggregates`.
@@ -199,6 +328,21 @@ If the `ACTION` column is absent, receivers MUST process all rows of the
 message as Merge.
 
 The semantics of each action are described in [Data actions](#data-actions).
+
+!!! example "Varying actions"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | X |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | A | B | 2014-02 | 10.8 | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,X
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,A,B,2014-02,10.8,Y
+        ```
 
 ### `VALID_FROM` and `VALID_TO`
 
@@ -232,12 +376,51 @@ was valid in the data source (the data set properties `validFrom` and
   validity time spans, e.g. one per version of the data with
   `includeHistory`.
 
+!!! example "Data history: response to a query with `includeHistory=true`"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | VALID_FROM | VALID_TO | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-01-15T09:00:00Z | 2024-03-01T08:59:59Z | A | B | 2014-01 | 12.4 | P |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-01-15T09:00:00Z | 2024-03-01T08:59:59Z | A | B | 2014-02 | 10.8 | P |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-03-01T09:00:00Z |  | A | B | 2014-01 | 12.5 | A |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-03-01T09:00:00Z |  | A | B | 2014-02 | 10.8 | A |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,VALID_FROM,VALID_TO,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-01-15T09:00:00Z,2024-03-01T08:59:59Z,A,B,2014-01,12.4,P
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-01-15T09:00:00Z,2024-03-01T08:59:59Z,A,B,2014-02,10.8,P
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-03-01T09:00:00Z,,A,B,2014-01,12.5,A
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-03-01T09:00:00Z,,A,B,2014-02,10.8,A
+        ```
+
+    The message contains two datasets: the data as first published, valid
+    until the revision of 1 March 2024, and the revised data, valid since then
+    (the empty `VALID_TO` indicates that they are still valid).
+
+!!! example "Data at a point in time: response to a query with `asOf=2024-02-01T00:00:00Z`"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | VALID_FROM | VALID_TO | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-02-01T00:00:00Z | 2024-02-01T00:00:00Z | A | B | 2014-01 | 12.4 | P |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | 2024-02-01T00:00:00Z | 2024-02-01T00:00:00Z | A | B | 2014-02 | 10.8 | P |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,VALID_FROM,VALID_TO,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-02-01T00:00:00Z,2024-02-01T00:00:00Z,A,B,2014-01,12.4,P
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-02-01T00:00:00Z,2024-02-01T00:00:00Z,A,B,2014-02,10.8,P
+        ```
+
 ### `SERIES_KEY` and `OBS_KEY`
 
 **Headers:** `SERIES_KEY`, `OBS_KEY`.
 
-Present only when requested through the [`keys`](#optional-parameters)
-parameter, directly after `ACTION` and the
+Present only when the client requested them through the
+[`keys`](#sdmx-rest-api-and-representation-options) parameter (`keys=series`,
+`keys=obs` or `keys=both`), directly after `ACTION` and the
 [validity columns](#valid_from-and-valid_to) (or after the structure
 identification if those are absent). If both are present, `SERIES_KEY` comes
 first.
@@ -250,12 +433,33 @@ first.
 - `OBS_KEY`: the IDs/values of all dimensions, in data structure order,
   separated by a dot `.`, e.g. `M.USD.EUR.SP00.2020-01`.
 
+!!! example "Components in any order and missing component, HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; keys=series`"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | SERIES_KEY | OBS_VALUE1 | OBS_VALUE2 | ATTR_3 | ATTR_1 | DIM_2 | DIM_1 | DIM_3 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A.B | 12.4 | 12.5 | Normal, special and other values | N | B | A | 2014-01 |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A.B | 10.8 | 10.9 | Normal, special and other values | Y | B | A | 2014-02 |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,SERIES_KEY,OBS_VALUE1,OBS_VALUE2,ATTR_3,ATTR_1,DIM_2,DIM_1,DIM_3
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A.B,12.4,12.5,"Normal, special and other values",N,B,A,2014-01
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A.B,10.8,10.9,"Normal, special and other values",Y,B,A,2014-02
+        ```
+
 ### Component columns
 
 Each data structure component included in the message (dimensions, measures,
 attributes, including metadata attributes defined through a referenced
 metadata structure definition) is represented in one column, or two columns
 with `labels=name`.
+
+Both the header and the content of a component column depend on the
+[`labels`](#sdmx-rest-api-and-representation-options) parameter requested by
+the client, which controls whether localised names are shown in addition to
+IDs. The **Header** and **Content** tables below have one row per `labels`
+value.
 
 **Inclusion rules:**
 
@@ -278,8 +482,12 @@ with `labels=name`.
 | `name` | Component ID, followed by an additional column whose header is the localised name | `DIM_1`, `Dimension 1` |
 
 The header contains only the component ID, or for nested metadata attributes
-the dotted ID path (`PARENT.CHILD`). No suffix indicates whether a component
-is multi-valued or multi-lingual; see [Component values](#component-values).
+the dotted ID path (`PARENT.CHILD`). The header is the same whether or not an
+attribute occurs several times; how repeated occurrences are written in the
+field is described in
+[Nested metadata attributes](#nested-metadata-attributes). No suffix
+indicates whether a component is multi-valued or multi-lingual; see
+[Component values](#component-values).
 
 **Content:**
 
@@ -291,6 +499,39 @@ is multi-valued or multi-lingual; see [Component values](#component-values).
 
 Note that `": "` may also occur inside a name and may therefore occur several
 times within a concatenated value.
+
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both`"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribute 2 | ATTR_3: Attribute 3 | ATTR_1: Attribute 1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates | M | A: Value A | B: Value B | 2014-01: 2014-01 | 12.4 | Y: Yes | Normal, special and other values | N: No |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates | M | A: Value A | B: Value B | 2014-02: 2014-02 | 10.8 | Y: Yes | Normal, special and other values | Y: Yes |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1: Dimension 1,DIM_2: Dimension 2,DIM_3: Dimension 3,OBS_VALUE: Observation value,ATTR_2: Attribute 2,ATTR_3: Attribute 3,ATTR_1: Attribute 1
+        dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-01: 2014-01,12.4,Y: Yes,"Normal, special and other values",N: No
+        dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-02: 2014-02,10.8,Y: Yes,"Normal, special and other values",Y: Yes
+        ```
+
+    No columns are added: each ID and its localised name share one field. The
+    non-coded `OBS_VALUE` and `ATTR_3` values have no name.
+
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=name`"
+
+    | STRUCTURE | STRUCTURE_ID | STRUCTURE_NAME | ACTION | DIM_1 | Dimension 1 | DIM_2 | Dimension 2 | DIM_3 | Dimension 3 | OBS_VALUE | Observation value | ATTR_2 | Attribute 2 | ATTR_3 | Attribute 3 | ATTR_1 | Attribute 1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | National Accounts Main Aggregates | M | A | Value A | B | Value B | 2014-01 | 2014-01 | 12.4 |  | Y | Yes | Normal, special and other values |  | N | No |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | National Accounts Main Aggregates | M | A | Value A | B | Value B | 2014-02 | 2014-02 | 10.8 |  | Y | Yes | Normal, special and other values |  | Y | Yes |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,STRUCTURE_NAME,ACTION,DIM_1,Dimension 1,DIM_2,Dimension 2,DIM_3,Dimension 3,OBS_VALUE,Observation value,ATTR_2,Attribute 2,ATTR_3,Attribute 3,ATTR_1,Attribute 1
+        dataflow,ESTAT:NA_MAIN(1.6.0),National Accounts Main Aggregates,M,A,Value A,B,Value B,2014-01,2014-01,12.4,,Y,Yes,"Normal, special and other values",,N,No
+        dataflow,ESTAT:NA_MAIN(1.6.0),National Accounts Main Aggregates,M,A,Value A,B,Value B,2014-02,2014-02,10.8,,Y,Yes,"Normal, special and other values",,Y,Yes
+        ```
 
 ### Custom columns
 
@@ -315,6 +556,21 @@ into several values.
   `A: Value A;B: Value B`.
 - Requires the sub-field separator to be declared (`STRUCTURE[x]`).
 
+!!! example "Multi-valued components"
+
+    | STRUCTURE[;] | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 | ATTR_2 | ATTR_3 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | Value X;Value Y | M, N & O;P & Q | A;B;C |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 | Value X;Value Y | M, N & O;P & Q | A;C |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1,ATTR_2,ATTR_3
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,Value X;Value Y,"M, N & O;P & Q",A;B;C
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,Value X;Value Y,"M, N & O;P & Q",A;C
+        ```
+
 ### Non-coded multi-lingual components
 
 - **Header:** the plain component ID, e.g. `ATTR_2`.
@@ -326,15 +582,31 @@ into several values.
   be confused with code IDs.
 - Requires the sub-field separator to be declared (`STRUCTURE[x]`).
 
+!!! example "Non-coded multi-lingual components, varying dataflows based on the same underlying data structure"
+
+    | STRUCTURE[;] | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | en:Any Value;fr:N'importe quelle Valeur |
+    | dataflow | ESTAT:NA_MAIN(1.7.0) | M | A | B | 2014-02 | 10.8 | en:Value "X";fr:Valeur "X" |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,en:Any Value;fr:N'importe quelle Valeur
+        dataflow,ESTAT:NA_MAIN(1.7.0),M,A,B,2014-02,10.8,"en:Value ""X"";fr:Valeur ""X"""
+        ```
+
 ### Non-coded multi-lingual multi-valued components
 
 - **Header:** the plain component ID, e.g. `ATTR_2`.
-- **Content:** each multi-lingual value set enclosed in double quotes, the sets
-  separated by the sub-field separator, e.g.
+- **Content:** each multi-lingual value set enclosed in double quotes, the sets separated by the sub-field separator, e.g.
   `"en:Value1;fr:Valeur1";"en:Value2;de:Wert2"`. Since the field itself
   contains double quotes, it MUST be enclosed in double quotes and the inner
   quotes MUST be doubled:
-  `"""en:Value1;fr:Valeur1"";""en:Value2;de:Wert2"""`.
+  `"""en:Value1;fr:Valeur1"";""en:Value2;de:Wert2"""`. Without this, a CSV
+  parser would take the first inner quote pair as the whole field and fail
+  on the sub-field separator that follows it.
 - Requires the sub-field separator to be declared (`STRUCTURE[x]`).
 
 ### Nested metadata attributes
@@ -352,6 +624,24 @@ into several values.
   quotes doubled recursively, e.g.
   `"""name 1 for contact 1;name 2 for contact 1"";""name 1 for contact 2;name 2 for contact 2"""`.
 
+!!! example "Nested metadata attributes attached to partial keys"
+
+    | STRUCTURE[;] | STRUCTURE_ID | ACTION | DIM_2 | COLLECTION.METHOD | CONTACT | CONTACT.NAME |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | AGENCY:DF_ID(1.0.0) | M | A | en:AAA;fr:BBB | Contact 1;Contact 2 | "Contact 1 Name 1;Contact 1 Name 2";"Contact 2 Name 1;Contact 2 Name 2" |
+    | dataflow | AGENCY:DF_ID(1.0.0) | M | B | en:CCC;fr:DDD | Contact 1;Contact 2;Contact 3 | "Contact 1 Name 1;Contact 1 Name 2";;"Contact 3 Name 1;Contact 3 Name 2" |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_2,COLLECTION.METHOD,CONTACT,CONTACT.NAME
+        dataflow,AGENCY:DF_ID(1.0.0),M,A,en:AAA;fr:BBB,Contact 1;Contact 2,"""Contact 1 Name 1;Contact 1 Name 2"";""Contact 2 Name 1;Contact 2 Name 2"""
+        dataflow,AGENCY:DF_ID(1.0.0),M,B,en:CCC;fr:DDD,Contact 1;Contact 2;Contact 3,"""Contact 1 Name 1;Contact 1 Name 2"";;""Contact 3 Name 1;Contact 3 Name 2"""
+        ```
+
+    In the second row, `Contact 2` has no names, indicated by the empty
+    sub-field.
+
 ### Non-coded XHTML values
 
 - Some non-coded components allow XHTML values.
@@ -359,6 +649,22 @@ into several values.
   doubled, e.g. `"<p>This is some ""metadata html""</p>"`.
 - As allowed by RFC 4180 for quoted fields, XHTML values MAY contain line
   breaks.
+
+!!! example "Non-coded XHTML-formatted values with line breaks"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | `<p>This is some "xhtml" with a line`<br>`break</p>` |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 | `<p>This is some other "xhtml"</p>` |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,"<p>This is some ""xhtml"" with a line
+        break</p>"
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,"<p>This is some other ""xhtml""</p>"
+        ```
 
 ### Special values
 
@@ -373,6 +679,25 @@ into several values.
 Intentionally missing values MUST be used to indicate observations,
 attributes or reference metadata values that are deliberately missing, even
 if they are mandatory.
+
+!!! example "Intentionally missing values"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | NaN | #N/A |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,NaN,#N/A
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,
+        ```
+
+    In the first row the observation value (type double) and the attribute are
+    both reported as intentionally missing. In the second row `ATTR_1` is simply
+    omitted: no value is provided for it.
 
 ## Rows
 
@@ -389,6 +714,53 @@ if they are mandatory.
 - **Multiple structures:** when a message contains data from different data
   structures, the columns not related to the row's data structure MUST be left
   empty.
+
+!!! example "Attributes attached to partial keys for a data provision agreement"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_2 | DIM_3 | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- |
+    | dataprovision | AGENCY:DPA_ID(1.0.0) | M | B | 2014-01 | N |
+    | dataprovision | AGENCY:DPA_ID(1.0.0) | M | B | 2014-02 | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_2,DIM_3,ATTR_1
+        dataprovision,AGENCY:DPA_ID(1.0.0),M,B,2014-01,N
+        dataprovision,AGENCY:DPA_ID(1.0.0),M,B,2014-02,Y
+        ```
+
+!!! example "Mixing rows for attributes attached to partial keys with rows for observations"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | MEAS_1 | ATTR_1 | ATTR_2 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | AGENCY:DF_ID(1.0.0) | M | A | B | 2014-01 | 12.4 | N |  |
+    | dataflow | AGENCY:DF_ID(1.0.0) | M |  | B |  |  |  | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,MEAS_1,ATTR_1,ATTR_2
+        dataflow,AGENCY:DF_ID(1.0.0),M,A,B,2014-01,12.4,N,
+        dataflow,AGENCY:DF_ID(1.0.0),M,,B,,,,Y
+        ```
+
+!!! example "Varying structural artefacts based on different underlying data structures"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_A1B1 | DIM_A2 | DIM_A3C2 | DIM_B2 | DIM_C1 | DIM_C3 | MEAS_A1B1C1 | MEAS_C2 | ATTR_A1 | ATTR_B1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:DF_A(1.6.0) | M | DIMVAL_A1B1 | DIMVAL_A2 | DIMVAL_A3C2 |  |  |  | MEASVAL_A1B1C1 |  | ATTRVAL_A1 |  |
+    | datastructure | ESTAT:DSD_B(1.7.0) | M | DIMVAL_A1B1 |  |  | DIMVAL_B2 |  |  | MEASVAL_A1B1C1 |  |  | ATTRVAL_B1 |
+    | dataprovision | ESTAT:DPA_C(1.8.0) | M |  |  | DIMVAL_A3C2 |  | DIMVAL_C1 | DIMVAL_C3 | MEASVAL_A1B1C1 | MEASVAL_C2 |  |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_A1B1,DIM_A2,DIM_A3C2,DIM_B2,DIM_C1,DIM_C3,MEAS_A1B1C1,MEAS_C2,ATTR_A1,ATTR_B1
+        dataflow,ESTAT:DF_A(1.6.0),M,DIMVAL_A1B1,DIMVAL_A2,DIMVAL_A3C2,,,,MEASVAL_A1B1C1,,ATTRVAL_A1,
+        datastructure,ESTAT:DSD_B(1.7.0),M,DIMVAL_A1B1,,,DIMVAL_B2,,,MEASVAL_A1B1C1,,,ATTRVAL_B1
+        dataprovision,ESTAT:DPA_C(1.8.0),M,,,DIMVAL_A3C2,,DIMVAL_C1,DIMVAL_C3,MEASVAL_A1B1C1,MEASVAL_C2,,
+        ```
 
 ## Data actions
 
@@ -422,10 +794,41 @@ insertion depending on already existing information.
   merges are therefore not supported. Only the provided values are merged.
 - Dimension values for higher-level (data-related reference metadata)
   attributes MAY be switched off (`~`) when those attributes are not attached
-  to these dimensions.
-- When used to update an SDMX storage system, all observations and all sets of
-  data-related reference metadata attributes at specific dimension
-  combinations affected by the Merge change their timestamp.
+  to these dimensions. 
+
+!!! example "Merge: omitted values are left unchanged"
+
+    `ATTR_1` is attached to the observation. Stored before the message is
+    processed:
+
+    | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- |
+    | A | B | 2014-01 | 12.4 | N |
+
+    Message:
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 |  | Y |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 | N |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,,Y
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,N
+        ```
+
+    Stored afterwards:
+
+    | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- |
+    | A | B | 2014-01 | 12.4 | Y |
+    | A | B | 2014-02 | 10.8 | N |
+
+    The first row updates `ATTR_1` and leaves the omitted `OBS_VALUE` unchanged.
+    The second row inserts an observation that did not exist.
 
 ### Replace (`R`)
 
@@ -444,15 +847,66 @@ insertion or deletion depending on already existing information.
   attributes MAY be switched off (`~`) when those attributes are not attached
   to these dimensions.
 - Replacing non-existing elements MUST NOT result in an error.
-- When used to update an SDMX storage system, all observations and all sets of
-  data-related reference metadata attributes at specific dimension
-  combinations affected by the Replace change their timestamp.
 - Because Replace always takes place at specific levels, it cannot replace a
   whole dataset or a whole series. A "replace all" effect can be achieved by
   combining a Delete row with a completely wildcarded key (all dimension
   values omitted) with Merge or Replace rows in the same message. Similarly, to
   replace a whole series, combine a Delete row with only the series' partial
   key with Merge or Replace rows for that series.
+
+!!! example "Replace: omitted values are deleted"
+
+    `ATTR_1` is attached to the observation. Stored before the message is
+    processed:
+
+    | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- |
+    | A | B | 2014-01 | 12.4 | N |
+
+    Message:
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | R | A | B | 2014-01 | 13.0 |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),R,A,B,2014-01,13.0,
+        ```
+
+    Stored afterwards:
+
+    | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- |
+    | A | B | 2014-01 | 13.0 | |
+
+    The whole observation is replaced: `OBS_VALUE` is updated and `ATTR_1`,
+    omitted in the message, is deleted. The same row with action `M` would have
+    left `ATTR_1` at `N`.
+
+!!! example "Replacing all data: a Delete row followed by Merge rows"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D |  |  |  |  |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-01 | 12.4 | N |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | M | A | B | 2014-02 | 10.8 | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,,,,,
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,N
+        dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,Y
+        ```
+
+    The first row, with every dimension omitted, deletes all existing data for
+    the dataflow. The following rows then insert the new content. Rows are
+    processed in order within one transaction (see
+    [Transactions](#transactions)).
 
 ### Delete (`D`)
 
@@ -471,9 +925,124 @@ detail provided in the message.
   attributes MAY be switched off (`~`) when those attributes are not attached
   to these dimensions.
 - Deleting non-existing elements or values MUST NOT result in an error.
-- When used to update an SDMX storage system, all observations and all sets of
-  attributes and data-related reference metadata at higher partial keys
-  affected by the Delete change their timestamp.
+
+**Reading a Delete row.** The dimension columns determine *which* data the
+row applies to, and the measure and attribute columns determine *how much* of
+it is deleted:
+
+- A dimension left empty is a wildcard: the row applies to every value of
+  that dimension, including every time period when the time dimension is the
+  one left empty.
+- If all measure and attribute fields are empty, the row deletes whole
+  observations.
+- If some measure or attribute fields are filled in, only those values are
+  deleted. The content of the field only marks the value for deletion; `-`
+  is conventionally used.
+
+!!! example "Three Delete rows compared"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | A | B | 2014-01 |  |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | A | B | 2014-02 | - |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D |  | B |  |  |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-01,,
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-02,-,
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,,B,,,
+        ```
+
+    - Row 1 deletes the whole observation `A`, `B`, `2014-01`.
+    - Row 2 deletes only `OBS_VALUE` of the observation `A`, `B`, `2014-02`;
+      `ATTR_1` is kept.
+    - Row 3 deletes every observation where `DIM_2=B`, for all values of `DIM_1`
+      and `DIM_3`.
+
+!!! example "Deleting specific measure and attribute values: all non-empty values (e.g. marked with `-`) are deleted"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_2 | ATTR_3 | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | A | B | 2014-01 | - |  |  |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | A | B | 2014-02 |  |  | - |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-01,-,,,
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-02,,,-,
+        ```
+
+!!! example "Deleting specific measure and attribute values with wildcarded dimensions"
+
+    All non-empty values (e.g. marked with `-`) are deleted for all dimension
+    combinations where:
+
+    - row 1: `DIM_2=A`
+    - row 2: `DIM_2=B`
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_2 | ATTR_3 | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D |  | A |  | - |  |  |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D |  | B |  |  |  | - |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,,A,,-,,,
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,,B,,,,-,
+        ```
+
+!!! example "Deleting whole observations with wildcarded dimensions"
+
+    All observations are deleted for all dimension combinations where:
+
+    - row 1: `DIM_2=A`
+    - row 2: `DIM_2=B` and `DIM_3=C`
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_2 | DIM_3 |
+    | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | A |  |
+    | dataflow | ESTAT:NA_MAIN(1.6.0) | D | B | C |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_2,DIM_3
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,A,
+        dataflow,ESTAT:NA_MAIN(1.6.0),D,B,C
+        ```
+
+!!! example "Deleting all data for a data structure definition"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION |
+    | --- | --- | --- |
+    | datastructure | ESTAT:DSD_NA_MAIN(1.6.0) | D |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION
+        datastructure,ESTAT:DSD_NA_MAIN(1.6.0),D
+        ```
+
+    or
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 |
+    | --- | --- | --- | --- | --- | --- |
+    | datastructure | ESTAT:DSD_NA_MAIN(1.6.0) | D |  |  |  |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3
+        datastructure,ESTAT:DSD_NA_MAIN(1.6.0),D,,,
+        ```
 
 ### Transactions
 
@@ -482,6 +1051,24 @@ treated as one **ACID transaction**, guaranteeing full data consistency and
 validity despite errors, power failures and other mishaps. Datasets MUST be
 processed in their order of appearance in the message. This allows bundling
 separate Delete and Replace or Merge actions into one transactional message.
+
+### Update timestamps
+
+The sections above describe each action by its effect on the data. An SDMX
+storage system that processes a message also records when each piece of data
+last changed. These timestamps are not part of the SDMX-CSV message, but they
+determine what the system returns later when a client asks only for the
+changes since a given moment, using the `updatedAfter` URL parameter (see
+[Dataset actions in web service responses](#dataset-actions-in-web-service-responses)).
+A system can only answer such a query correctly if every action updates the
+timestamps consistently:
+
+- **Merge** and **Replace**: all observations and all sets of data-related
+  reference metadata attributes at specific dimension combinations affected
+  by the action change their timestamp.
+- **Delete**: all observations and all sets of attributes and data-related
+  reference metadata at higher partial keys affected by the Delete change
+  their timestamp.
 
 ### Physical storage
 
@@ -509,10 +1096,11 @@ replacement or deletion of values in the underlying database.
 The following is RECOMMENDED[^bc] for responses to GET data queries:
 
 1. Without the `updatedAfter`, `includeHistory`, `detail`, `attributes` or
-   `measures` URL parameters: the retrieved data in a _Replace_ dataset
-   (instead of the previous _Information_ dataset).
+   `measures` URL parameters: the retrieved data is returned in a _Replace_
+   dataset (instead of the previous _Information_ dataset).
 2. Without `updatedAfter` and `includeHistory`, but with `detail`,
-   `attributes` or `measures`: the retrieved data in a _Merge_ dataset
+   `attributes` or `measures`: the retrieved data is returned in a _Merge_
+   dataset
    (instead of the previous _Information_ dataset).
 3. With `updatedAfter`: the response MUST include all previously updated,
    inserted and deleted data or data-related reference metadata, even if bulk
@@ -556,7 +1144,7 @@ Clients SHOULD request SDMX-CSV data messages with the following HTTP
 
 Optional parameters MAY be added to the `Accept` header, separated by `"; "`.
 The parameters and their values are those defined for SDMX-CSV in the
-[SDMX REST API data queries](https://github.com/sdmx-twg/sdmx-rest/blob/master/doc/data.md).
+[SDMX REST API data queries](https://docs.sdmx.org/latest/rest_api/data/).
 
 **`labels`** (`id` | `name` | `both`; default `id`): applies to all nameable
 SDMX artefacts in the header and the body of the message.
@@ -582,6 +1170,21 @@ SDMX artefacts in the header and the body of the message.
   tables. For example, if a message contains annual and daily data and annual
   data were collected at the end of the period, the annual period `2014`
   becomes `2014-12-31`.
+
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; timeFormat=normalized`"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribute 2 | ATTR_3: Attribute 3 | ATTR_1: Attribute 1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates | M | A: Value A | B: Value B | 2014-01-01 | 12.4 | Y: Yes | Normal, special and other values | N: No |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates | M | A: Value A | B: Value B | 2014-02-01 | 10.8 | Y: Yes | Normal, special and other values | Y: Yes |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1: Dimension 1,DIM_2: Dimension 2,DIM_3: Dimension 3,OBS_VALUE: Observation value,ATTR_2: Attribute 2,ATTR_3: Attribute 3,ATTR_1: Attribute 1
+        dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-01-01,12.4,Y: Yes,"Normal, special and other values",N: No
+        dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-02-01,10.8,Y: Yes,"Normal, special and other values",Y: Yes
+        ```
 
 **`keys`** (`none` | `obs` | `series` | `both`; default `none`): requests the
 addition of key columns (see [`SERIES_KEY` and `OBS_KEY`](#series_key-and-obs_key)).
@@ -610,227 +1213,26 @@ addition of key columns (see [`SERIES_KEY` and `OBS_KEY`](#series_key-and-obs_ke
   always provided, independently of the preferred language (see
   [Non-coded multi-lingual components](#non-coded-multi-lingual-components)).
 
-## Examples
+!!! example "Localisation: HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; keys=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
 
-Note: unless stated otherwise, all examples assume the minimal HTTP `Accept`
-header `application/vnd.sdmx.data+csv; version=2.1.0`.
+    | STRUCTURE[\|] | STRUCTURE_ID | ACTION | SERIES_KEY | OBS_KEY | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribut 2 | ATTR_3: Attribut 3 | ATTR_1: Attribut 1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux | M | A.B | A.B.2014-01 | A: Value A | B: Value B | 2014-01: 2014-01 | 12,4 | Y: Oui | Normal, special and other values | N: Non |
+    | dataflow | ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux | M | A.B | A.B.2014-02 | A: Value A | B: Value B | 2014-02: 2014-02 | 10,8 | Y: Oui | Normal, special and other values | Y: Oui |
 
-??? example "Ordinary case"
+    ??? note "As CSV"
 
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1,UPDATED
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,Y,"Normal, special and other values",N,2021-01-22T13:15:41Z
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,Y,"Normal, special and other values",Y,2021-01-22T13:15:41Z
-    ```
-
-    !!! note
-
-        - The default parameter settings `labels=id` and
-          `timeFormat=original` apply.
-        - `UPDATED` is a custom column.
-
-??? example "Components in any order, missing component(s), component with multiple values"
-
-    ```csv
-    STRUCTURE[;],STRUCTURE_ID,ACTION,OBS_VALUE1,OBS_VALUE2,ATTR_3,ATTR_1,DIM_2,DIM_1,DIM_3
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,12.4,12.5,"Normal, special and other values",X;Y,B,A,2014-01
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,10.8,10.9,"Normal, special and other values",X;Z,B,A,2014-02
-    ```
-
-??? example "Components in any order and missing component, HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; keys=series`"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,SERIES_KEY,OBS_VALUE1,OBS_VALUE2,ATTR_3,ATTR_1,DIM_2,DIM_1,DIM_3
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A.B,12.4,12.5,"Normal, special and other values",N,B,A,2014-01
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A.B,10.8,10.9,"Normal, special and other values",Y,B,A,2014-02
-    ```
-
-??? example "Localisation: HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; keys=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
-
-    ```csv
-    STRUCTURE[|];STRUCTURE_ID;ACTION;SERIES_KEY;OBS_KEY;DIM_1: Dimension 1;DIM_2: Dimension 2;DIM_3: Dimension 3;OBS_VALUE: Observation value;ATTR_2: Attribut 2;ATTR_3: Attribut 3;ATTR_1: Attribut 1
-    dataflow;ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux;M;A.B;A.B.2014-01;A: Value A;B: Value B;2014-01: 2014-01;12,4;Y: Oui;Normal, special and other values;N: Non
-    dataflow;ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux;M;A.B;A.B.2014-02;A: Value A;B: Value B;2014-02: 2014-02;10,8;Y: Oui;Normal, special and other values;Y: Oui
-    ```
+        ```csv
+        STRUCTURE[|];STRUCTURE_ID;ACTION;SERIES_KEY;OBS_KEY;DIM_1: Dimension 1;DIM_2: Dimension 2;DIM_3: Dimension 3;OBS_VALUE: Observation value;ATTR_2: Attribut 2;ATTR_3: Attribut 3;ATTR_1: Attribut 1
+        dataflow;ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux;M;A.B;A.B.2014-01;A: Value A;B: Value B;2014-01: 2014-01;12,4;Y: Oui;Normal, special and other values;N: Non
+        dataflow;ESTAT:NA_MAIN(1.6.0): Principaux agrégats des comptes nationaux;M;A.B;A.B.2014-02;A: Value A;B: Value B;2014-02: 2014-02;10,8;Y: Oui;Normal, special and other values;Y: Oui
+        ```
 
     The client prefers French with the France locale (`fr-FR`), but also
     accepts any English. The message therefore applies French with the France
     locale, which also changes the field separator from comma (`,`) to
     semicolon (`;`) and the decimal separator from dot (`.`) to comma (`,`).
     The field separator is the character following `STRUCTURE[|]`.
-
-??? example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; timeFormat=normalized`"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1: Dimension 1,DIM_2: Dimension 2,DIM_3: Dimension 3,OBS_VALUE: Observation value,ATTR_2: Attribute 2,ATTR_3: Attribute 3,ATTR_1: Attribute 1
-    dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-01-01,12.4,Y: Yes,"Normal, special and other values",N: No
-    dataflow,ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates,M,A: Value A,B: Value B,2014-02-01,10.8,Y: Yes,"Normal, special and other values",Y: Yes
-    ```
-
-??? example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=name`"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,STRUCTURE_NAME,ACTION,DIM_1,Dimension 1,DIM_2,Dimension 2,DIM_3,Dimension 3,OBS_VALUE,Observation value,ATTR_2,Attribute 2,ATTR_3,Attribute 3,ATTR_1,Attribute 1
-    dataflow,ESTAT:NA_MAIN(1.6.0),National Accounts Main Aggregates,M,A,Value A,B,Value B,2014-01,2014-01,12.4,,Y,Yes,"Normal, special and other values",,N,No
-    dataflow,ESTAT:NA_MAIN(1.6.0),National Accounts Main Aggregates,M,A,Value A,B,Value B,2014-02,2014-02,10.8,,Y,Yes,"Normal, special and other values",,Y,Yes
-    ```
-
-??? example "Multi-valued components"
-
-    ```csv
-    STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1,ATTR_2,ATTR_3
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,Value X;Value Y,"M, N & O;P & Q",A;B;C
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,Value X;Value Y,"M, N & O;P & Q",A;C
-    ```
-
-??? example "Non-coded multi-lingual components, varying dataflows based on the same underlying data structure"
-
-    ```csv
-    STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,en:Any Value;fr:N'importe quelle Valeur
-    dataflow,ESTAT:NA_MAIN(1.7.0),M,A,B,2014-02,10.8,"en:Value ""X"";fr:Valeur ""X"""
-    ```
-
-??? example "Varying structural artefacts based on the same underlying data structure"
-
-    ```csv
-    STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:DF_NA_MAIN(1.6.0),M,A,B,2014-01,12.4,en:Any Value;fr:N'importe quelle Valeur
-    datastructure,ESTAT:DSD_NA_MAIN(1.7.0),M,A,B,2014-02,10.8,"en:Value ""X"";fr:Valeur ""X"""
-    dataprovision,ESTAT:DPA_NA_MAIN(1.8.0),M,A,B,2014-03,11.2,"en:Value ""Y"";fr:Valeur ""Y"""
-    ```
-
-??? example "Varying structural artefacts based on different underlying data structures"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_A1B1,DIM_A2,DIM_A3C2,DIM_B2,DIM_C1,DIM_C3,MEAS_A1B1C1,MEAS_C2,ATTR_A1,ATTR_B1
-    dataflow,ESTAT:DF_A(1.6.0),M,DIMVAL_A1B1,DIMVAL_A2,DIMVAL_A3C2,,,,MEASVAL_A1B1C1,,ATTRVAL_A1,
-    datastructure,ESTAT:DSD_B(1.7.0),M,DIMVAL_A1B1,,,DIMVAL_B2,,,MEASVAL_A1B1C1,,,ATTRVAL_B1
-    dataprovision,ESTAT:DPA_C(1.8.0),M,,,DIMVAL_A3C2,,DIMVAL_C1,DIMVAL_C3,MEASVAL_A1B1C1,MEASVAL_C2,,
-    ```
-
-??? example "Varying actions"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,X
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,A,B,2014-02,10.8,Y
-    ```
-
-??? example "Data history: response to a query with `includeHistory=true`"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,VALID_FROM,VALID_TO,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-01-15T09:00:00Z,2024-03-01T08:59:59Z,A,B,2014-01,12.4,P
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-01-15T09:00:00Z,2024-03-01T08:59:59Z,A,B,2014-02,10.8,P
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-03-01T09:00:00Z,,A,B,2014-01,12.5,A
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-03-01T09:00:00Z,,A,B,2014-02,10.8,A
-    ```
-
-    The message contains two datasets: the data as first published, valid
-    until the revision of 1 March 2024, and the revised data, valid since then
-    (the empty `VALID_TO` indicates that they are still valid).
-
-??? example "Data at a point in time: response to a query with `asOf=2024-02-01T00:00:00Z`"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,VALID_FROM,VALID_TO,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-02-01T00:00:00Z,2024-02-01T00:00:00Z,A,B,2014-01,12.4,P
-    dataflow,ESTAT:NA_MAIN(1.6.0),R,2024-02-01T00:00:00Z,2024-02-01T00:00:00Z,A,B,2014-02,10.8,P
-    ```
-
-??? example "Data for a non-versioned data structure definition"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    datastructure,AGENCY:DSD_ID,M,A,B,2014-01,12.4,N
-    datastructure,AGENCY:DSD_ID,M,A,B,2014-02,10.8,Y
-    ```
-
-??? example "Attributes attached to partial keys for a data provision agreement"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_2,DIM_3,ATTR_1
-    dataprovision,AGENCY:DPA_ID(1.0.0),M,B,2014-01,N
-    dataprovision,AGENCY:DPA_ID(1.0.0),M,B,2014-02,Y
-    ```
-
-??? example "Mixing rows for attributes attached to partial keys with rows for observations"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,MEAS_1,ATTR_1,ATTR_2
-    dataflow,AGENCY:DF_ID(1.0.0),M,A,B,2014-01,12.4,N,
-    dataflow,AGENCY:DF_ID(1.0.0),M,,B,,,,Y
-    ```
-
-??? example "Nested metadata attributes attached to partial keys"
-
-    ```csv
-    STRUCTURE[;],STRUCTURE_ID,ACTION,DIM_2,COLLECTION.METHOD,CONTACT,CONTACT.NAME
-    dataflow,AGENCY:DF_ID(1.0.0),M,A,en:AAA;fr:BBB,Contact 1;Contact 2,"""Contact 1 Name 1;Contact 1 Name 2"";""Contact 2 Name 1;Contact 2 Name 2"""
-    dataflow,AGENCY:DF_ID(1.0.0),M,B,en:CCC;fr:DDD,Contact 1;Contact 2;Contact 3,"""Contact 1 Name 1;Contact 1 Name 2"";;""Contact 3 Name 1;Contact 3 Name 2"""
-    ```
-
-    In the second row, `Contact 2` has no names, indicated by the empty
-    sub-field.
-
-??? example "Non-coded XHTML-formatted values with line breaks"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-01,12.4,"<p>This is some ""xhtml"" with a line
-    break</p>"
-    dataflow,ESTAT:NA_MAIN(1.6.0),M,A,B,2014-02,10.8,"<p>This is some other ""xhtml""</p>"
-    ```
-
-??? example "Deleting specific measure and attribute values: all non-empty values (e.g. marked with `-`) are deleted"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-01,-,,,
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,A,B,2014-02,,,-,
-    ```
-
-??? example "Deleting specific measure and attribute values with wildcarded dimensions"
-
-    All non-empty values (e.g. marked with `-`) are deleted for all dimension
-    combinations where:
-
-    - row 1: `DIM_2=A`
-    - row 2: `DIM_2=B`
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_2,ATTR_3,ATTR_1
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,,A,,-,,,
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,,B,,,,-,
-    ```
-
-??? example "Deleting whole observations with wildcarded dimensions"
-
-    All observations are deleted for all dimension combinations where:
-
-    - row 1: `DIM_2=A`
-    - row 2: `DIM_2=B` and `DIM_3=C`
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_2,DIM_3
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,A,
-    dataflow,ESTAT:NA_MAIN(1.6.0),D,B,C
-    ```
-
-??? example "Deleting all data for a data structure definition"
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION
-    datastructure,ESTAT:DSD_NA_MAIN(1.6.0),D
-    ```
-
-    or
-
-    ```csv
-    STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3
-    datastructure,ESTAT:DSD_NA_MAIN(1.6.0),D,,,
-    ```
 
 ---
 
