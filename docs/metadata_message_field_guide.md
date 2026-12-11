@@ -374,7 +374,7 @@ Clients SHOULD request SDMX-CSV metadata messages with the following HTTP
 `application/vnd.sdmx.metadata+csv; version=2.1.0`
 
 This media type is listed among the response types of the
-[SDMX REST API reference metadata queries](https://github.com/sdmx-twg/sdmx-rest/blob/master/doc/metadata.md).
+[SDMX REST API reference metadata queries](https://docs.sdmx.org/latest/rest_api/metadata/).
 
 ### Optional parameters
 
