@@ -103,8 +103,8 @@ Only the columns that carry identifiers are required for processing:
 `STRUCTURE`, `STRUCTURE_ID`, and the component columns containing IDs and
 values (together with `ACTION` where an action other than Merge is intended).
 Label columns, i.e. `STRUCTURE_NAME` and the additional name columns that
-accompany component columns, are not needed: if a supplied file contains
-them, the receiver ignores them.
+accompany component columns, are not needed. If a supplied file contains
+them, receivers MUST ignore them.
 
 ## Message overview
 
