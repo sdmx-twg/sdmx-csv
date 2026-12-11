@@ -269,12 +269,28 @@ on different data structures (see [Rows](#rows)).
 **Content:**
 
 - Default: the artefact identification in the form
-  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `ESTAT:NA_MAIN(1.6.0)`.
+  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `ESTAT:NA_MAIN(1.6.0)`. For
+  non-versioned artefacts the version is omitted, e.g. `AGENCY:DF_ID`[^nv].
 - With [`labels=both`](#sdmx-rest-api-and-representation-options): the
   artefact identification and its localised name separated by `": "`, e.g.
   `ESTAT:NA_MAIN(1.6.0): National Accounts Main Aggregates`. The name is
   carried in this field because the separate `STRUCTURE_NAME` column exists
   only with `labels=name`.
+
+!!! example "Data for a non-versioned data structure definition"
+
+    | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1 | DIM_2 | DIM_3 | OBS_VALUE | ATTR_1 |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | datastructure | AGENCY:DSD_ID | M | A | B | 2014-01 | 12.4 | N |
+    | datastructure | AGENCY:DSD_ID | M | A | B | 2014-02 | 10.8 | Y |
+
+    ??? note "As CSV"
+
+        ```csv
+        STRUCTURE,STRUCTURE_ID,ACTION,DIM_1,DIM_2,DIM_3,OBS_VALUE,ATTR_1
+        datastructure,AGENCY:DSD_ID,M,A,B,2014-01,12.4,N
+        datastructure,AGENCY:DSD_ID,M,A,B,2014-02,10.8,Y
+        ```
 
 ### `STRUCTURE_NAME`
 
@@ -1142,6 +1158,11 @@ addition of key columns (see [`SERIES_KEY` and `OBS_KEY`](#series_key-and-obs_ke
     The field separator is the character following `STRUCTURE[|]`.
 
 ---
+
+[^nv]:
+    Since SDMX 3.0.0, the syntax _AGENCY:ARTEFACT_ID(VERSION)_ allows
+    omitting the version for non-versioned artefacts. In this case
+    _AGENCY:ARTEFACT_ID_ is sufficient, e.g. `AGENCY:DF_ID`.
 
 [^bc]:
     So far this is recommended for systems that do not require backward

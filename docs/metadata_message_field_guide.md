@@ -157,7 +157,8 @@ separator (see [Sub-field separator](#sub-field-separator)).
 **Content:**
 
 - Default: the structure identification in the form
-  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `ESTAT:MDF(1.6.0)`.
+  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `ESTAT:MDF(1.6.0)`. For non-versioned
+  artefacts the version is omitted, e.g. `OECD:MDP`[^nv].
 - With `labels=both`: the structure identification and its localised name
   separated by `": "`, e.g. `ESTAT:MDF(1.6.0): Metadataflow name`.
 
@@ -176,7 +177,8 @@ Present only with `labels=name`, directly after `MDSTRUCTURE_ID`.
 **Content:**
 
 - Default: the metadataset identification in the form
-  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `AGENCY:MD_SET(1.0.0)`.
+  _AGENCY:ARTEFACT_ID(VERSION)_, e.g. `AGENCY:MD_SET(1.0.0)`. For
+  non-versioned metadatasets the version is omitted[^nv].
 - With `labels=both`: the metadataset identification and its localised name
   separated by `": "`, e.g. `ESTAT:MD_SET(1.0.0): Metadataset 1`.
 
@@ -236,7 +238,7 @@ separator, e.g. `dataflow;dataflow`, in the same order as in
 **Content:**
 
 - Default: the identification of all targets of the metadataset in the form
-  _AGENCY:ARTEFACT_ID(VERSION)_, separated by the sub-field separator,
+  _AGENCY:ARTEFACT_ID(VERSION)_[^nv], separated by the sub-field separator,
   e.g. `AGENCY:DF1(1.0.0);AGENCY:DF2(1.0.0)`.
 - With `labels=both`: each target identification and its localised name
   separated by `": "`, e.g. `AGENCY:DF(1.0.0): Dataflow name` or
@@ -469,6 +471,13 @@ header `application/vnd.sdmx.metadata+csv; version=2.1.0`.
     metadataflow,OECD:MDF(1.1.0),OECD:MDS(1.1.0),dataflow,OECD:DF(1.1.0),CODE_ID,"""en:Value1;fr:Valeur1"";""en:Value2;de:Wert2"""
     ```
 
+??? example "Non-versioned metadataset for a non-versioned metadata provision agreement"
+
+    ```csv
+    MDSTRUCTURE[;],MDSTRUCTURE_ID,METADATASET_ID,TARGET_TYPES,TARGET_IDS,ATTRIBUTE_1,ATTRIBUTE_2
+    metadataprovision,OECD:MDP,OECD:MDS,dataflow,OECD:DF(1.0.0),CODE_ID,"en:Value1;fr:Valeur1"
+    ```
+
 ??? example "Non-coded metadata attribute values with line breaks"
 
     ```csv
@@ -484,3 +493,10 @@ header `application/vnd.sdmx.metadata+csv; version=2.1.0`.
     metadataflow,OECD:MDF(1.0.0),OECD:MDS(1.0.0),1,dataflow,OECD:DF(1.0.0),CODE_ID,"""en:Value1"";""en:Value2"""
     metadataflow,OECD:MDF(1.1.0),OECD:MDS(1.1.0),1,dataflow,OECD:DF(1.1.0),CODE_ID,"""en:Value1"";""en:Value2"""
     ```
+
+---
+
+[^nv]:
+    Since SDMX 3.0.0, the syntax _AGENCY:ARTEFACT_ID(VERSION)_ allows
+    omitting the version for non-versioned artefacts. In this case
+    _AGENCY:ARTEFACT_ID_ is sufficient, e.g. `OECD:MDP`.
