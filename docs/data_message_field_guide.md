@@ -524,8 +524,7 @@ into several values.
 ### Non-coded multi-lingual multi-valued components
 
 - **Header:** the plain component ID, e.g. `ATTR_2`.
-- **Content:** each multi-lingual value set enclosed in double quotes, the sets
-dim  separated by the sub-field separator, e.g.
+- **Content:** each multi-lingual value set enclosed in double quotes, the sets separated by the sub-field separator, e.g.
   `"en:Value1;fr:Valeur1";"en:Value2;de:Wert2"`. Since the field itself
   contains double quotes, it MUST be enclosed in double quotes and the inner
   quotes MUST be doubled:
