@@ -371,7 +371,7 @@ the field into several values.
 Clients SHOULD request SDMX-CSV metadata messages with the following HTTP
 `Accept` header:
 
-`application/vnd.sdmx.metadata+csv; version=2.1.0`
+`application/vnd.sdmx.metadata+csv; version=2.2.0`
 
 This media type is listed among the response types of the
 [SDMX REST API reference metadata queries](https://docs.sdmx.org/latest/rest_api/metadata/).
@@ -413,7 +413,7 @@ SDMX artefacts in the header and the body of the message.
 ## Examples
 
 Note: unless stated otherwise, all examples assume the minimal HTTP `Accept`
-header `application/vnd.sdmx.metadata+csv; version=2.1.0`.
+header `application/vnd.sdmx.metadata+csv; version=2.2.0`.
 
 ??? example "Ordinary case"
 
@@ -433,7 +433,7 @@ header `application/vnd.sdmx.metadata+csv; version=2.1.0`.
     metadataflow,OECD:MDF(1.0.0),OECD:MDS(1.0.0),dataflow,OECD:DF(1.0.0),CODE_ID,"""en:""""<p>An XHTML text</p>"""";fr:""""<p>Un texte XHTML</p>"""""";""en:""""<p>Another XHTML text</p>"""";fr:""""<p>Un autre texte XHTML</p>""""""","""Text with """"quotes"""""";""Another text""",123;456
     ```
 
-??? example "Localisation: HTTP Accept header: `application/vnd.sdmx.metadata+csv; version=2.1.0; labels=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
+??? example "Localisation: HTTP Accept header: `application/vnd.sdmx.metadata+csv; version=2.2.0; labels=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
 
     Metadata attribute with multiple instances, metadata attributes with
     multi-lingual values.
@@ -449,7 +449,7 @@ header `application/vnd.sdmx.metadata+csv; version=2.1.0`.
     semicolon (`;`) and the decimal separator from dot (`.`) to comma (`,`).
     The field separator is the character following `MDSTRUCTURE[|]`.
 
-??? example "Localisation: HTTP Accept header: `application/vnd.sdmx.metadata+csv; version=2.1.0; labels=name`, HTTP Accept-Language header: `en-US`"
+??? example "Localisation: HTTP Accept header: `application/vnd.sdmx.metadata+csv; version=2.2.0; labels=name`, HTTP Accept-Language header: `en-US`"
 
     Metadata attribute with multiple instances, metadata attributes with
     multi-lingual values, different targets and metadatasets.
