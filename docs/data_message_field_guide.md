@@ -41,7 +41,7 @@ removed, so quotes that only exist to protect a field are visible in the CSV
 form but not in the table. An empty table cell is an empty field.
 
 Unless stated otherwise, examples assume the minimal HTTP `Accept` header
-`application/vnd.sdmx.data+csv; version=2.1.0`, i.e. the default options (see
+`application/vnd.sdmx.data+csv; version=2.2.0`, i.e. the default options (see
 [SDMX REST API and representation options](#sdmx-rest-api-and-representation-options)).
 
 ### RFC 4180
@@ -71,7 +71,7 @@ to that header which change how the returned message is laid out:
 
 ```http
 GET /data/dataflow/ESTAT/NA_MAIN/1.6.0 HTTP/1.1
-Accept: application/vnd.sdmx.data+csv; version=2.1.0; labels=name; keys=series
+Accept: application/vnd.sdmx.data+csv; version=2.2.0; labels=name; keys=series
 Accept-Language: en
 ```
 
@@ -433,7 +433,7 @@ first.
 - `OBS_KEY`: the IDs/values of all dimensions, in data structure order,
   separated by a dot `.`, e.g. `M.USD.EUR.SP00.2020-01`.
 
-!!! example "Components in any order and missing component, HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; keys=series`"
+!!! example "Components in any order and missing component, HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.2.0; keys=series`"
 
     | STRUCTURE | STRUCTURE_ID | ACTION | SERIES_KEY | OBS_VALUE1 | OBS_VALUE2 | ATTR_3 | ATTR_1 | DIM_2 | DIM_1 | DIM_3 |
     | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -500,7 +500,7 @@ indicates whether a component is multi-valued or multi-lingual; see
 Note that `": "` may also occur inside a name and may therefore occur several
 times within a concatenated value.
 
-!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both`"
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.2.0; labels=both`"
 
     | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribute 2 | ATTR_3: Attribute 3 | ATTR_1: Attribute 1 |
     | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -518,7 +518,7 @@ times within a concatenated value.
     No columns are added: each ID and its localised name share one field. The
     non-coded `OBS_VALUE` and `ATTR_3` values have no name.
 
-!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=name`"
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.2.0; labels=name`"
 
     | STRUCTURE | STRUCTURE_ID | STRUCTURE_NAME | ACTION | DIM_1 | Dimension 1 | DIM_2 | Dimension 2 | DIM_3 | Dimension 3 | OBS_VALUE | Observation value | ATTR_2 | Attribute 2 | ATTR_3 | Attribute 3 | ATTR_1 | Attribute 1 |
     | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1139,7 +1139,7 @@ The following is RECOMMENDED[^bc] for responses to GET data queries:
 Clients SHOULD request SDMX-CSV data messages with the following HTTP
 `Accept` header:
 
-`application/vnd.sdmx.data+csv; version=2.1.0`
+`application/vnd.sdmx.data+csv; version=2.2.0`
 
 ### Optional parameters
 
@@ -1172,7 +1172,7 @@ SDMX artefacts in the header and the body of the message.
   data were collected at the end of the period, the annual period `2014`
   becomes `2014-12-31`.
 
-!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; timeFormat=normalized`"
+!!! example "HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.2.0; labels=both; timeFormat=normalized`"
 
     | STRUCTURE | STRUCTURE_ID | ACTION | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribute 2 | ATTR_3: Attribute 3 | ATTR_1: Attribute 1 |
     | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -1214,7 +1214,7 @@ addition of key columns (see [`SERIES_KEY` and `OBS_KEY`](#series_key-and-obs_ke
   always provided, independently of the preferred language (see
   [Non-coded multi-lingual components](#non-coded-multi-lingual-components)).
 
-!!! example "Localisation: HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.1.0; labels=both; keys=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
+!!! example "Localisation: HTTP Accept header: `application/vnd.sdmx.data+csv; version=2.2.0; labels=both; keys=both`, HTTP Accept-Language header: `fr-FR, en;q=0.7`"
 
     | STRUCTURE[\|] | STRUCTURE_ID | ACTION | SERIES_KEY | OBS_KEY | DIM_1: Dimension 1 | DIM_2: Dimension 2 | DIM_3: Dimension 3 | OBS_VALUE: Observation value | ATTR_2: Attribut 2 | ATTR_3: Attribut 3 | ATTR_1: Attribut 1 |
     | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
